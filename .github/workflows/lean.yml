@@ -1,0 +1,45 @@
+name: Lean CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      LEAN_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          use-github-cache: false
+          use-mathlib-cache: false
+      - name: Build all libraries
+        run: lake build --wfail
+      - name: Check the paper's theorem statements and print axiom dependencies
+        run: lake env lean -DwarningAsError=true Audit.lean
+      - name: Verify the standalone proof
+        run: |
+          python3 standalone.py .lake/OrderCompleteness.lean
+          cmp OrderCompleteness.lean .lake/OrderCompleteness.lean
+          lean -DwarningAsError=true OrderCompleteness.lean
+      - name: Export project declarations and their dependencies
+        run: |
+          lake env lean -DwarningAsError=true ExportRoots.lean > .lake/roots
+          mapfile -t roots < .lake/roots
+          test "${#roots[@]}" -gt 0
+          lake env leanexport Selinger -- "${roots[@]}" > .lake/proofs.ndjson
+      - name: Replay the export in the Lean kernel
+        run: lake env leanchecker --from-export .lake/proofs.ndjson
+      - name: Check the export and axiom allowlist with Nanoda
+        run: lake env nanoda_bin nanoda.json < .lake/proofs.ndjson

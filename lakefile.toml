@@ -1,0 +1,8 @@
+name = "selinger"
+defaultTargets = ["Selinger"]
+
+[leanOptions]
+autoImplicit = false
+
+[[lean_lib]]
+name = "Selinger"
